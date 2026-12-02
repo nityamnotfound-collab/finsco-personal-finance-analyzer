@@ -677,22 +677,104 @@ function Insights() {
   </main>;
 }
 
+function reportDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function Reports() {
   const { transactions, holdings } = useFinance();
+  const { user } = useUser();
+  const [period, setPeriod] = useState<'30d' | '90d' | '6m' | 'all'>('6m');
   const [toast, setToast] = useState('');
-  const income = transactions.filter((t) => t.type === 'Income').reduce((s, t) => s + t.amount, 0);
-  const expense = transactions.filter((t) => t.type === 'Expense').reduce((s, t) => s + t.amount, 0);
-  const portfolio = holdings.reduce((s, h) => s + h.shares * h.currentPrice, 0);
+  const today = new Date();
+  const todayKey = reportDateKey(today);
+  const periodStart = new Date(today);
+  if (period === '30d') periodStart.setDate(periodStart.getDate() - 29);
+  if (period === '90d') periodStart.setDate(periodStart.getDate() - 89);
+  if (period === '6m') periodStart.setMonth(periodStart.getMonth() - 6);
+  const startKey = period === 'all' ? '' : reportDateKey(periodStart);
+  const reportTransactions = transactions.filter((transaction) => transaction.date <= todayKey && (!startKey || transaction.date >= startKey));
+  const reportExpenses = reportTransactions.filter((transaction) => transaction.type === 'Expense');
+  const reportIncome = reportTransactions.filter((transaction) => transaction.type === 'Income');
+  const income = reportIncome.reduce((sum, transaction) => sum + transaction.amount, 0);
+  const expense = reportExpenses.reduce((sum, transaction) => sum + transaction.amount, 0);
+  const net = income - expense;
+  const savingsRate = income ? net / income * 100 : null;
+  const portfolioValue = holdings.reduce((sum, holding) => sum + holding.shares * holding.currentPrice, 0);
+  const portfolioCost = holdings.reduce((sum, holding) => sum + holding.shares * holding.purchasePrice, 0);
+  const portfolioChange = portfolioValue - portfolioCost;
+  const categoryRows = categories.map((category) => {
+    const entries = reportExpenses.filter((transaction) => transaction.category === category);
+    return { category, count: entries.length, total: entries.reduce((sum, transaction) => sum + transaction.amount, 0), medianAmount: entries.length ? median(entries.map((transaction) => transaction.amount)) : 0 };
+  }).filter((item) => item.count).sort((a, b) => b.total - a.total);
+  const monthMap = new Map<string, { income: number; expense: number; count: number }>();
+  for (const transaction of reportTransactions) {
+    const month = transaction.date.slice(0, 7);
+    const current = monthMap.get(month) || { income: 0, expense: 0, count: 0 };
+    if (transaction.type === 'Income') current.income += transaction.amount; else current.expense += transaction.amount;
+    current.count += 1;
+    monthMap.set(month, current);
+  }
+  const monthlyRows = [...monthMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, values]) => ({
+    month: new Date(`${key}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+    ...values, net: values.income - values.expense,
+  }));
+  const anomalyDetails = reportExpenses.flatMap((transaction) => {
+    const peers = reportExpenses.filter((peer) => peer.id !== transaction.id && peer.category === transaction.category).map((peer) => peer.amount);
+    if (peers.length < 4) return [];
+    const baseline = median(peers);
+    const reviewLine = baseline * 2.5;
+    return transaction.amount > reviewLine ? [{ transaction, baseline, reviewLine, peerCount: peers.length, multiple: transaction.amount / baseline, aboveTypical: transaction.amount - baseline }] : [];
+  }).sort((a, b) => b.transaction.amount - a.transaction.amount);
+  const topCategory = categoryRows[0];
+  const largestExpense = [...reportExpenses].sort((left, right) => right.amount - left.amount)[0];
+  const repeatedMap = new Map<string, { description: string; category: Category; count: number; total: number }>();
+  for (const transaction of reportExpenses) {
+    const key = `${transaction.category}:${normalizeDescription(transaction.description)}`;
+    const current = repeatedMap.get(key) || { description: transaction.description, category: transaction.category, count: 0, total: 0 };
+    current.count += 1;
+    current.total += transaction.amount;
+    repeatedMap.set(key, current);
+  }
+  const repeatedDescriptions = [...repeatedMap.values()].filter((item) => item.count > 1).sort((left, right) => right.total - left.total);
+  const earliestDate = reportTransactions.map((transaction) => transaction.date).sort()[0];
+  const latestDate = reportTransactions.map((transaction) => transaction.date).sort().at(-1);
+  const rangeLabel = period === '30d' ? 'Last 30 days' : period === '90d' ? 'Last 90 days' : period === '6m' ? 'Last 6 months' : 'All activity';
+  const actualRange = earliestDate && latestDate ? `${new Date(`${earliestDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} – ${new Date(`${latestDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'No transactions in this period';
+  const reportOwner = user?.fullName || user?.username || 'Personal workspace';
+  const reportDate = today.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2600); };
   const download = (content: string, filename: string, type: string) => { const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url); };
-  const downloadCsv = () => { const csv = ['date,description,amount,type,category', ...transactions.map((t) => [t.date, `"${t.description.replaceAll('"', '""')}"`, t.amount, t.type, t.category].join(','))].join('\n'); download(csv, 'finsco-transactions.csv', 'text/csv'); notify('Transaction CSV downloaded'); };
-  const print = () => { window.print(); };
-  return <main className="page"><PageHead eyebrow="Reports / take it with you" title="Make the work presentable." description="Download the raw ledger, or open a concise printable report that turns your demo data into a story you can explain." action={<button className="btn btn-primary" onClick={print} data-testid="button-print-report"><Download size={14} /> Print report</button>} />
-    <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 1fr) 290px', gap: 15 }}><section className="card"><div className="report-cover"><div className="eyebrow" style={{ color: 'hsl(163 56% 68%)' }}>Fin$co · personal finance lab</div><h2>Money, made legible.</h2><p>Prepared locally from {transactions.length} transaction entries and {holdings.length} portfolio positions.</p></div><div className="report-body"><div className="report-sections"><div className="report-section"><h3>Executive summary</h3><p>Tracked income totals {money(income)} against {money(expense)} of outflow, leaving a net balance of {money(income - expense)}. Portfolio value is currently {money(portfolio)} based on manually entered prices.</p></div><div className="report-section"><h3>Analysis note</h3><p>{expense ? `The strongest expense signal is ${categories.map((category) => ({ category, amount: transactions.filter((t) => t.category === category && t.type === 'Expense').reduce((s, t) => s + t.amount, 0) })).sort((a, b) => b.amount - a.amount)[0]?.category || 'your core costs'}. The report is a snapshot of local data, not investment advice.` : 'Add transactions to populate the analysis note.'}</p></div><div className="report-section"><h3>Method</h3><p>All totals, category summaries, anomaly flags, and charts are derived in the browser from the Fin$co local data. No account, feed, or network request is required.</p></div></div></div></section><aside className="grid" style={{ gap: 15, alignContent: 'start' }}><section className="card card-pad"><div className="feature-icon"><Download size={17} /></div><h2 style={{ fontSize: 17 }}>Raw transaction data</h2><p className="subhead" style={{ fontSize: 11 }}>Keep a portable copy of every row exactly as Fin$co reads it.</p><button className="btn btn-primary btn-small" onClick={downloadCsv} data-testid="button-download-csv"><FileSpreadsheet size={13} /> Download CSV</button></section><section className="card card-pad"><div className="feature-icon" style={{ color: 'hsl(var(--accent))', background: 'hsl(var(--accent) / .1)' }}><PrinterIcon /></div><h2 style={{ fontSize: 17 }}>Presentation view</h2><p className="subhead" style={{ fontSize: 11 }}>The printable layout keeps the summary, methodology, and totals together.</p><button className="btn btn-quiet btn-small" onClick={print} data-testid="button-print-report-secondary"><FileBarChart2 size={13} /> Open print dialog</button></section></aside></div>
+  const escapeCsv = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+  const downloadCsv = () => {
+    const rows = [['date', 'description', 'amount', 'type', 'category'], ...reportTransactions.map((transaction) => [transaction.date, transaction.description, transaction.amount, transaction.type, transaction.category])];
+    download(rows.map((row) => row.map(escapeCsv).join(',')).join('\n'), `finsco-transactions-${period}.csv`, 'text/csv');
+    notify(`Downloaded ${reportTransactions.length} rows for ${rangeLabel.toLowerCase()}`);
+  };
+  const print = () => window.print();
+  const signedText = (value: number) => `${value < 0 ? '−' : '+'}${money(value)}`;
+  const narrative = !reportTransactions.length ? 'No transactions fall within this reporting period. Choose a wider period or add transactions to build the report.' : income ? `During ${rangeLabel.toLowerCase()}, you recorded ${money(income)} in income and ${money(expense)} in expenses, leaving a net ${net >= 0 ? 'surplus' : 'shortfall'} of ${money(Math.abs(net))}${savingsRate !== null ? ` (${savingsRate.toFixed(1)}% of tracked income)` : ''}.` : `During ${rangeLabel.toLowerCase()}, you recorded ${money(expense)} in expenses. No income was recorded in this period, so a savings rate cannot be calculated.`;
+  return <main className="page report-page" data-testid="page-reports">
+    <PageHead eyebrow="Reports / your financial activity" title="A report worth reading." description="Choose a period, see the patterns in your ledger, and print a clear report you can share or present." />
+    <section className="report-controls" aria-label="Report controls"><label htmlFor="report-period">Reporting period</label><select id="report-period" className="select" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} data-testid="select-report-period"><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="6m">Last 6 months</option><option value="all">All activity</option></select><span className="report-control-spacer" /><button className="btn btn-quiet" onClick={downloadCsv} data-testid="button-download-csv"><FileSpreadsheet size={14} /> Download period CSV</button><button className="btn btn-primary" onClick={print} data-testid="button-print-report"><Download size={14} /> Print / save as PDF</button></section>
+    <article className="report-document" data-testid="report-document">
+      <header className="report-document-head"><div className="report-brand">FIN$CO <span>PERSONAL FINANCE</span></div><div className="report-kicker">PRIVATE FINANCIAL ACTIVITY REPORT</div><h2>Money, made legible.</h2><div className="report-meta"><span><strong>Prepared for</strong>{reportOwner}</span><span><strong>Reporting period</strong>{rangeLabel}</span><span><strong>Activity dates</strong>{actualRange}</span><span><strong>Generated</strong>{reportDate}</span></div></header>
+      <div className="report-content">
+        <section className="report-section-block"><div className="report-section-heading"><div><div className="eyebrow">01 / Overview</div><h3>Executive summary</h3></div><span className="report-muted">{reportTransactions.length} transactions</span></div><p className="report-narrative">{narrative}</p>
+          <div className="report-kpis"><div className="report-kpi"><span>Income</span><strong>{money(income)}</strong><small>{reportIncome.length} entries</small></div><div className="report-kpi"><span>Expenses</span><strong>{money(expense)}</strong><small>{reportExpenses.length} entries</small></div><div className="report-kpi"><span>Net cash flow</span><strong className={net < 0 ? 'report-negative' : 'report-positive'}>{signedText(net)}</strong><small>Income less expenses</small></div><div className="report-kpi"><span>Savings rate</span><strong>{savingsRate === null ? '—' : `${savingsRate.toFixed(1)}%`}</strong><small>{savingsRate === null ? 'No income recorded' : 'Net as a share of income'}</small></div></div>
+          <div className="report-observation-grid"><div><span>Largest single expense</span>{largestExpense ? <><strong>{largestExpense.description}</strong><p>{money(largestExpense.amount)} · {largestExpense.category} · {new Date(`${largestExpense.date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p></> : <p>No expenses recorded.</p>}</div><div><span>Repeated descriptions</span>{repeatedDescriptions.length ? <>{repeatedDescriptions.slice(0, 3).map((item) => <p key={`${item.category}-${item.description}`}><strong>{item.description}</strong> · {item.count} entries · {money(item.total)} total</p>)}<small>Repeated descriptions do not necessarily mean a scheduled payment.</small></> : <p>No exact descriptions repeat in this period.</p>}</div></div>
+        </section>
+        <section className="report-section-block"><div className="report-section-heading"><div><div className="eyebrow">02 / Cash flow</div><h3>Month-by-month movement</h3></div></div>{monthlyRows.length ? <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th><th>Entries</th></tr></thead><tbody>{monthlyRows.map((row) => <tr key={row.month}><td><strong>{row.month}</strong></td><td>{money(row.income)}</td><td>{money(row.expense)}</td><td className={row.net < 0 ? 'report-negative' : 'report-positive'}>{signedText(row.net)}</td><td>{row.count}</td></tr>)}</tbody></table></div> : <p className="report-empty">No monthly cash flow to show for this period.</p>}</section>
+        <section className="report-section-block"><div className="report-section-heading"><div><div className="eyebrow">03 / Spending</div><h3>Where expenses went</h3></div><span className="report-muted">{categoryRows.length} categories</span></div>{categoryRows.length ? <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Category</th><th>Entries</th><th>Median entry</th><th>Share of spend</th><th>Total</th></tr></thead><tbody>{categoryRows.map((row) => <tr key={row.category}><td><strong>{row.category}</strong></td><td>{row.count}</td><td>{money(row.medianAmount)}</td><td>{expense ? `${(row.total / expense * 100).toFixed(1)}%` : '—'}</td><td>{money(row.total)}</td></tr>)}</tbody></table></div> : <p className="report-empty">No expenses are recorded for this period.</p>}{topCategory && <p className="report-callout"><strong>Largest category:</strong> {topCategory.category} accounts for {money(topCategory.total)} ({expense ? (topCategory.total / expense * 100).toFixed(1) : '0.0'}% of tracked expenses). The median entry is {money(topCategory.medianAmount)}.</p>}</section>
+        <section className="report-section-block"><div className="report-section-heading"><div><div className="eyebrow">04 / Items to review</div><h3>Unusual expenses</h3></div><span className="report-muted">{anomalyDetails.length} flagged</span></div><p className="report-section-intro">FinSco compares an expense with other expenses in the same category. It flags amounts over 2.5× the category median when at least four comparison entries are available. Flags are prompts to review, not proof of a problem.</p>{anomalyDetails.length ? <div className="report-anomaly-list">{anomalyDetails.map(({ transaction, baseline, reviewLine, peerCount, multiple, aboveTypical }) => <div className="report-anomaly" key={transaction.id}><div className="report-anomaly-head"><div><span className="tag coral">{transaction.category}</span><h4>{transaction.description}</h4><span className="report-muted">{new Date(`${transaction.date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {peerCount} comparison entries</span></div><strong>{money(transaction.amount)}</strong></div><p>This is {multiple.toFixed(1)}× the same-category median of {money(baseline)}—{money(aboveTypical)} above the typical entry—and crossed the review line of {money(reviewLine)}.</p><p className="report-muted"><strong>Consider:</strong> Was it a planned one-off, a duplicate, a shared bill, or a category that needs correction?</p></div>)}</div> : <p className="report-empty">No expenses crossed the review line. {reportExpenses.length ? 'Some categories may not yet have the five entries needed for a comparison.' : 'Add expenses to build a comparison.'}</p>}</section>
+        <section className="report-section-block"><div className="report-section-heading"><div><div className="eyebrow">05 / Portfolio snapshot</div><h3>Manually entered holdings</h3></div><span className="report-muted">Prices are manual</span></div>{holdings.length ? <><div className="report-kpis report-kpis-three"><div className="report-kpi"><span>Current value</span><strong>{money(portfolioValue)}</strong><small>Current manual prices</small></div><div className="report-kpi"><span>Cost basis</span><strong>{money(portfolioCost)}</strong><small>Purchase prices × shares</small></div><div className="report-kpi"><span>Unrealized change</span><strong className={portfolioChange < 0 ? 'report-negative' : 'report-positive'}>{signedText(portfolioChange)}</strong><small>Not a realized return</small></div></div><div className="report-table-wrap"><table className="report-table"><thead><tr><th>Holding</th><th>Shares</th><th>Purchase price</th><th>Current price</th><th>Current value</th><th>Change</th></tr></thead><tbody>{holdings.map((holding) => { const value = holding.shares * holding.currentPrice; const change = value - holding.shares * holding.purchasePrice; return <tr key={holding.id}><td><strong>{holding.symbol}</strong><div className="report-muted">{holding.name}</div></td><td>{holding.shares}</td><td>{money(holding.purchasePrice)}</td><td>{money(holding.currentPrice)}</td><td>{money(value)}</td><td className={change < 0 ? 'report-negative' : 'report-positive'}>{signedText(change)}</td></tr>; })}</tbody></table></div></> : <p className="report-empty">No portfolio holdings were recorded. This report does not include market prices or investment recommendations.</p>}</section>
+        <section className="report-section-block report-appendix"><div className="report-section-heading"><div><div className="eyebrow">06 / Appendix</div><h3>Transactions in this period</h3></div><span className="report-muted">{reportTransactions.length} rows</span></div>{reportTransactions.length ? <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th>Amount</th></tr></thead><tbody>{[...reportTransactions].sort((a, b) => a.date.localeCompare(b.date)).map((transaction) => <tr key={transaction.id}><td>{new Date(`${transaction.date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td><td>{transaction.description}</td><td>{transaction.category}</td><td>{transaction.type}</td><td className={transaction.type === 'Income' ? 'report-positive' : ''}>{transaction.type === 'Income' ? '+' : '−'}{money(transaction.amount)}</td></tr>)}</tbody></table></div> : <p className="report-empty">No transactions to list.</p>}</section>
+        <footer className="report-footer"><strong>Method &amp; limitations</strong><p>This report summarizes the transactions and manually entered holdings saved in this browser for the selected period. Monthly totals group entries by calendar month. Category shares use total recorded expenses. Spending flags compare an expense with at least four other entries in the same category using the median threshold. Portfolio values use manually entered prices. This is a personal record, not financial advice. Generated locally by Fin$co on {reportDate}.</p></footer>
+      </div>
+    </article>
     {toast && <div className="toast"><Check size={15} />{toast}</div>}
   </main>;
 }
-
 function PrinterIcon() { return <FileBarChart2 size={17} />; }
 
 function NotFound() { return <main className="page"><section className="card empty"><div className="empty-icon"><Gauge size={19} /></div><h2>That view is not on the map.</h2><p>Use the Fin$co navigation to return to your command center.</p><Link className="btn btn-primary" href="/workspace" data-testid="link-return-dashboard"><LayoutDashboard size={14} /> Return to dashboard</Link></section></main>; }
