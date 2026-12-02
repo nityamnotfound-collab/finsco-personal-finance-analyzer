@@ -501,3 +501,29 @@ tbody tr:hover { background: hsl(var(--primary) / .035); }
   .info-page h1 { font-size: 36px; }
   .info-content section { padding: 18px 0; }
 }
+
+
+html.grayscale {
+  color-scheme: dark;
+  --background: 0 4% 7%;
+  --foreground: 40 8% 94%;
+  --border: 0 0% 22%;
+  --input: 0 0% 27%;
+  --ring: 0 0% 75%;
+  --card: 0 0% 10%;
+  --card-foreground: 40 8% 94%;
+  --primary: 0 0% 76%;
+  --primary-foreground: 0 0% 9%;
+  --secondary: 0 0% 19%;
+  --secondary-foreground: 40 8% 94%;
+  --muted: 0 0% 16%;
+  --muted-foreground: 0 0% 67%;
+  --accent: 0 0% 31%;
+  --accent-foreground: 40 8% 94%;
+  --destructive: 0 0% 76%;
+  --destructive-foreground: 0 0% 9%;
+  --shadow-sm: 0 2px 8px rgb(0 0 0 / .16);
+  --shadow-md: 0 14px 30px rgb(0 0 0 / .24);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .34);
+  filter: grayscale(1);
+}
