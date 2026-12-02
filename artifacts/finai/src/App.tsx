@@ -183,39 +183,60 @@ function inferCategory(description: string): { category: Category; confidence: n
   return { category: winner.category, confidence: Math.min(97, 73 + winner.score * 9) };
 }
 
-const demoTransactions: Transaction[] = [
-  { id: 't-01', date: dateInput(3), description: 'Monthly stipend', amount: 28500, type: 'Income', category: 'Salary' },
-  { id: 't-02', date: dateInput(4), description: 'Hostel accommodation', amount: 7200, type: 'Expense', category: 'Rent' },
-  { id: 't-03', date: dateInput(5), description: 'Mutual fund SIP', amount: 3500, type: 'Expense', category: 'Investment' },
-  { id: 't-04', date: dateInput(7), description: 'Campus canteen', amount: 280, type: 'Expense', category: 'Food' },
-  { id: 't-05', date: dateInput(10), description: 'Cloud certification course', amount: 4800, type: 'Expense', category: 'Education' },
-  { id: 't-06', date: dateInput(12), description: 'Metro and bus pass', amount: 950, type: 'Expense', category: 'Transportation' },
-  { id: 't-07', date: dateInput(15), description: 'Freelance design work', amount: 6200, type: 'Income', category: 'Other' },
-  { id: 't-08', date: dateInput(18), description: 'Groceries and essentials', amount: 2240, type: 'Expense', category: 'Shopping' },
-  { id: 't-09', date: dateInput(23), description: 'Internet and mobile', amount: 1199, type: 'Expense', category: 'Bills' },
-  { id: 't-10', date: dateInput(31), description: 'Monthly stipend', amount: 28500, type: 'Income', category: 'Salary' },
-  { id: 't-11', date: dateInput(35), description: 'Concert tickets', amount: 2600, type: 'Expense', category: 'Entertainment' },
-  { id: 't-12', date: dateInput(42), description: 'Hostel accommodation', amount: 7200, type: 'Expense', category: 'Rent' },
-  { id: 't-13', date: dateInput(49), description: 'Index fund SIP', amount: 3500, type: 'Expense', category: 'Investment' },
-  { id: 't-14', date: dateInput(56), description: 'Laptop repair and upgrade', amount: 9400, type: 'Expense', category: 'Education' },
-  { id: 't-15', date: dateInput(63), description: 'Monthly stipend', amount: 28500, type: 'Income', category: 'Salary' },
-  { id: 't-16', date: dateInput(67), description: 'Electricity and internet', amount: 1540, type: 'Expense', category: 'Bills' },
-  { id: 't-17', date: dateInput(74), description: 'Weekend food delivery', amount: 1680, type: 'Expense', category: 'Food' },
-  { id: 't-18', date: dateInput(81), description: 'Hostel accommodation', amount: 7200, type: 'Expense', category: 'Rent' },
-  { id: 't-19', date: dateInput(88), description: 'Monthly stipend', amount: 28500, type: 'Income', category: 'Salary' },
-  { id: 't-20', date: dateInput(94), description: 'Emergency clinic visit', amount: 3900, type: 'Expense', category: 'Healthcare' },
-  { id: 't-21', date: dateInput(101), description: 'New monitor', amount: 14800, type: 'Expense', category: 'Shopping' },
-  { id: 't-22', date: dateInput(110), description: 'Monthly stipend', amount: 28500, type: 'Income', category: 'Salary' },
-  { id: 't-23', date: dateInput(116), description: 'Hostel accommodation', amount: 7200, type: 'Expense', category: 'Rent' },
-  { id: 't-24', date: dateInput(123), description: 'Recurring investment', amount: 3500, type: 'Expense', category: 'Investment' },
-];
-const demoHoldings: Holding[] = [
-  { id: 'h-1', symbol: 'INFY', name: 'Infosys Ltd.', shares: 6, purchasePrice: 1420, currentPrice: 1578.4 },
-  { id: 'h-2', symbol: 'TCS', name: 'Tata Consultancy Services', shares: 2, purchasePrice: 3425, currentPrice: 3672.2 },
-  { id: 'h-3', symbol: 'HDFCBANK', name: 'HDFC Bank Ltd.', shares: 8, purchasePrice: 1460, currentPrice: 1591.8 },
-  { id: 'h-4', symbol: 'ITBEES', name: 'Nippon India ETF IT', shares: 18, purchasePrice: 34.8, currentPrice: 38.1 },
+type DemoGroup = { category: Category; type: TransactionType; count: number; descriptions: string[]; min: number; max: number };
+const demoGroups: DemoGroup[] = [
+  { category: 'Food', type: 'Expense', count: 2, descriptions: ['Swiggy dinner delivery', 'Cafe coffee and pastry', 'Campus canteen lunch', 'Grocery market shop', 'Zomato family meal', 'Bakery breakfast'], min: 120, max: 2400 },
+  { category: 'Shopping', type: 'Expense', count: 2, descriptions: ['Amazon headphones', 'Flipkart shoes', 'Bookstore backpack', 'Clothing store purchase', 'Home goods order', 'Electronics accessory'], min: 350, max: 12500 },
+  { category: 'Transportation', type: 'Expense', count: 2, descriptions: ['Uber cab ride', 'Metro and bus pass', 'Petrol station refill', 'Auto rickshaw fare', 'Train ticket', 'Airport shuttle'], min: 45, max: 3200 },
+  { category: 'Bills', type: 'Expense', count: 2, descriptions: ['Electricity monthly bill', 'Broadband internet bill', 'Mobile phone recharge', 'Water utility payment', 'Home gas bill', 'Streaming internet plan'], min: 180, max: 4200 },
+  { category: 'Entertainment', type: 'Expense', count: 2, descriptions: ['Cinema movie tickets', 'Concert venue tickets', 'Video game subscription', 'Music streaming plan', 'Bowling night out'], min: 180, max: 3600 },
+  { category: 'Healthcare', type: 'Expense', count: 2, descriptions: ['Pharmacy medicine purchase', 'Doctor consultation', 'Dental checkup', 'Health clinic visit', 'Prescription refill'], min: 200, max: 5200 },
+  { category: 'Education', type: 'Expense', count: 2, descriptions: ['Online course tuition', 'College semester fee', 'Textbook purchase', 'Certification exam fee', 'School supplies'], min: 250, max: 14500 },
+  { category: 'Investment', type: 'Expense', count: 2, descriptions: ['Mutual fund SIP', 'Index fund contribution', 'ETF investment transfer', 'Recurring deposit investment'], min: 500, max: 9500 },
+  { category: 'Rent', type: 'Expense', count: 2, descriptions: ['Monthly apartment rent', 'Hostel accommodation fee', 'Room rent payment', 'Student housing rent', 'Landlord monthly rent'], min: 4500, max: 18500 },
+  { category: 'Salary', type: 'Income', count: 4, descriptions: ['Monthly salary credit', 'Internship stipend deposit', 'Part time wages', 'Freelance invoice payment', 'Payroll deposit', 'Consulting income'], min: 6500, max: 42000 },
+  { category: 'Other', type: 'Expense', count: 2, descriptions: ['ATM cash withdrawal', 'Money transfer to friend', 'General service fee', 'One time payment', 'Charitable donation'], min: 100, max: 5000 },
 ];
 
+function randomInt(min: number, max: number) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+function shuffled<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const other = randomInt(0, index);
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+
+function createDemoTransactions(): Transaction[] {
+  const usedOffsets = new Set<number>();
+  const transactions = demoGroups.flatMap((group) => shuffled(group.descriptions).slice(0, group.count).map((description) => {
+    let offset = randomInt(1, 180);
+    while (usedOffsets.has(offset)) offset = randomInt(1, 180);
+    usedOffsets.add(offset);
+    return { id: uid(), date: dateInput(offset), description, amount: randomInt(group.min, group.max), type: group.type, category: group.category };
+  }));
+  return shuffled(transactions).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+type DemoAsset = { symbol: string; name: string; basePrice: number };
+const demoAssets: DemoAsset[] = [
+  { symbol: 'INFY', name: 'Infosys Ltd.', basePrice: 1580 },
+  { symbol: 'TCS', name: 'Tata Consultancy Services', basePrice: 3680 },
+  { symbol: 'HDFCBANK', name: 'HDFC Bank Ltd.', basePrice: 1590 },
+  { symbol: 'ITBEES', name: 'Nippon India ETF IT', basePrice: 38 },
+  { symbol: 'RELIANCE', name: 'Reliance Industries Ltd.', basePrice: 1450 },
+  { symbol: 'ICICIBANK', name: 'ICICI Bank Ltd.', basePrice: 1120 },
+  { symbol: 'TATAMOTORS', name: 'Tata Motors Ltd.', basePrice: 720 },
+  { symbol: 'GOLDBEES', name: 'Nippon India ETF Gold', basePrice: 62 },
+];
+function createDemoHoldings(): Holding[] {
+  return shuffled(demoAssets).slice(0, 4).map((asset) => {
+    const purchasePrice = Math.round(asset.basePrice * randomInt(82, 118) / 100 * 100) / 100;
+    const currentPrice = Math.round(purchasePrice * randomInt(82, 124) / 100 * 100) / 100;
+    return { id: uid(), symbol: asset.symbol, name: asset.name, shares: randomInt(2, 24), purchasePrice, currentPrice };
+  });
+}
 type FinanceContextValue = {
   transactions: Transaction[];
   holdings: Holding[];
@@ -269,7 +290,7 @@ function FinanceProvider({ children }: { children: ReactNode }) {
     addHolding: (holding) => setHoldings((current) => [{ ...holding, id: uid() }, ...current]),
     updateHolding: (id, holding) => setHoldings((current) => current.map((item) => item.id === id ? { ...holding, id } : item)),
     deleteHolding: (id) => setHoldings((current) => current.filter((item) => item.id !== id)),
-    resetDemo: () => { setTransactions(demoTransactions); setHoldings(demoHoldings); },
+    resetDemo: () => { setTransactions(createDemoTransactions()); setHoldings(createDemoHoldings()); },
     resetAllData: () => {
       localStorage.removeItem(`finai-transactions-v2${userStorageKey}`);
       localStorage.removeItem(`finai-holdings-v2${userStorageKey}`);
