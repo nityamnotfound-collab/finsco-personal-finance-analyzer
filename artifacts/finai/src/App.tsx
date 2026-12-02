@@ -417,43 +417,78 @@ function TransactionModal({ initial, onClose, onSave }: { initial?: Transaction;
 }
 
 type CsvRow = TransactionDraft & { valid: boolean; reason?: string };
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  const source = text.replace(/^\uFEFF/, '');
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (quoted) {
+      if (char === '"' && source[index + 1] === '"') { field += '"'; index += 1; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field.length === 0) quoted = true;
+    else if (char === ',') { row.push(field.trim()); field = ''; }
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[index + 1] === '\n') index += 1;
+      row.push(field.trim()); field = '';
+      if (row.some((cell) => cell !== '')) rows.push(row);
+      row = [];
+    } else field += char;
+  }
+  if (quoted) throw new Error('A quoted field is not closed. Check the CSV file and try again.');
+  row.push(field.trim());
+  if (row.some((cell) => cell !== '')) rows.push(row);
+  return rows;
+}
+
 function AddTransactions() {
   const { transactions, addTransaction, updateTransaction, deleteTransaction } = useFinance();
   const [modal, setModal] = useState<Transaction | 'new' | null>(null);
   const [toast, setToast] = useState('');
   const [csvRows, setCsvRows] = useState<CsvRow[]>([]);
+  const [draggingFile, setDraggingFile] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const sorted = useMemo(() => [...transactions].sort((a, b) => b.date.localeCompare(a.date)), [transactions]);
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2700); };
   const handleFile = (file?: File) => {
     if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv') { notify('Choose a .csv file to import'); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      const lines = String(reader.result || '').split(/\r?\n/).filter(Boolean);
-      if (lines.length < 2) { notify('CSV needs a header and at least one row'); return; }
-      const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+      let records: string[][];
+      try { records = parseCsv(String(reader.result || '')); }
+      catch (error) { notify(error instanceof Error ? error.message : 'Could not read this CSV'); return; }
+      if (records.length < 2) { notify('CSV needs a header and at least one row'); return; }
+      const headers = records[0].map((header) => header.trim().toLowerCase());
+      const missing = ['date', 'description', 'amount'].filter((header) => !headers.includes(header));
+      if (missing.length) { notify('Missing CSV column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ')); return; }
       const idx = (name: string) => headers.indexOf(name);
-      const rows = lines.slice(1).map((line): CsvRow => {
-        const values = line.split(',').map((value) => value.trim().replace(/^"|"$/g, ''));
+      const rows = records.slice(1).map((values): CsvRow => {
         const date = values[idx('date')] || '';
         const description = values[idx('description')] || '';
         const amount = Number(values[idx('amount')]);
         const rawType = values[idx('type')] || 'Expense';
         const type: TransactionType = rawType.toLowerCase() === 'income' ? 'Income' : 'Expense';
-         const rawCategory = values[idx('category')] as Category;
-         const inferred = inferCategory(description);
-         const category = categories.includes(rawCategory) ? rawCategory : inferred.category;
-        const reason = !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) ? 'Use YYYY-MM-DD date' : !description ? 'Description is required' : !amount || amount <= 0 ? 'Amount must be positive' : undefined;
+        const rawCategory = values[idx('category')] as Category;
+        const inferred = inferCategory(description);
+        const category = categories.includes(rawCategory) ? rawCategory : inferred.category;
+        const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00Z') : null;
+        const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
+        const reason = !validDate ? 'Use a real date in YYYY-MM-DD format' : !description ? 'Description is required' : !Number.isFinite(amount) || amount <= 0 ? 'Amount must be a positive number' : undefined;
         return { date, description, amount, type, category, valid: !reason, reason };
       });
-      setCsvRows(rows); notify(`${rows.length} rows parsed — review before importing`);
+      setCsvRows(rows); notify(rows.length + ' rows parsed — review before importing');
     };
+    reader.onerror = () => notify('Could not read that file. Please try another CSV.');
     reader.readAsText(file);
   };
   const importCsv = () => { csvRows.filter((row) => row.valid).forEach(({ valid: _valid, reason: _reason, ...row }) => addTransaction(row)); setCsvRows([]); notify('Valid rows added to your ledger'); };
   return <main className="page"><PageHead eyebrow="Ledger / manual or batch" title="Bring in the real picture." description="Capture the small daily decisions and the large one-offs. Fin$co makes both legible without sending your data anywhere." action={<button className="btn btn-primary" onClick={() => setModal('new')} data-testid="button-new-transaction"><Plus size={15} /> New transaction</button>} />
     <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 1fr) 310px', gap: 15, marginBottom: 15 }}>
-      <section className="card"><div className="card-header"><div><h2>Import a CSV</h2><p>Expected columns: date, description, amount, type, category</p></div><FileSpreadsheet size={19} color="hsl(var(--primary))" /></div><div className="card-body"><label className="dropzone" htmlFor="csv-upload"><Upload size={22} /><strong>Drop your transaction file here</strong><p>We validate each row in your browser before import.</p><span className="btn btn-quiet btn-small"><FolderOpen size={13} /> Choose CSV</span><input id="csv-upload" ref={inputRef} type="file" accept=".csv,text/csv" onChange={(e) => handleFile(e.target.files?.[0])} data-testid="input-csv-upload" /></label></div></section>
+      <section className="card"><div className="card-header"><div><h2>Import a CSV</h2><p>Expected columns: date, description, amount, type, category</p></div><FileSpreadsheet size={19} color="hsl(var(--primary))" /></div><div className="card-body"><div className={`dropzone${draggingFile ? ' dropzone-active' : ''}`} onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }} onDragLeave={() => setDraggingFile(false)} onDrop={(event) => { event.preventDefault(); setDraggingFile(false); handleFile(event.dataTransfer.files?.[0]); }}><Upload size={22} /><strong>Drop your transaction file here</strong><p>We validate each row in your browser before import.</p><button type="button" className="btn btn-quiet btn-small" onClick={() => inputRef.current?.click()} data-testid="button-choose-csv"><FolderOpen size={13} /> Choose CSV</button><input id="csv-upload" className="visually-hidden-file" ref={inputRef} type="file" accept=".csv,text/csv" aria-label="Choose a CSV file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleFile(file); }} data-testid="input-csv-upload" /></div></div></section>
       <section className="card card-pad"><div className="eyebrow">Quick read</div><div className="kpi-row" style={{ marginTop: 14 }}><div className="kpi-big">{transactions.length}</div><span className="tag teal">ledger rows</span></div><p className="subhead" style={{ fontSize: 11, marginTop: 10 }}>Your local workspace is persisted automatically. Nothing leaves this browser.</p><button className="btn btn-quiet btn-small" onClick={() => { inputRef.current?.click(); }} data-testid="button-browse-csv"><Upload size={13} /> Browse files</button></section>
     </div>
     {csvRows.length > 0 && <section className="card" style={{ marginBottom: 15 }}><div className="card-header"><div><h2>Import preview</h2><p>{csvRows.filter((r) => r.valid).length} valid of {csvRows.length} rows</p></div><div style={{ display: 'flex', gap: 8 }}><button className="btn btn-quiet btn-small" onClick={() => setCsvRows([])} data-testid="button-cancel-csv">Discard</button><button className="btn btn-primary btn-small" disabled={!csvRows.some((row) => row.valid)} onClick={importCsv} data-testid="button-import-csv"><Check size={13} /> Import valid rows</button></div></div><div className="card-body"><div className="table-wrap"><table><thead><tr><th>Status</th><th>Date</th><th>Description</th><th>Amount</th><th>Category</th><th>Validation</th></tr></thead><tbody>{csvRows.map((row, index) => <tr key={index}><td>{row.valid ? <span className="tag teal">Ready</span> : <span className="tag coral">Review</span>}</td><td className="mono">{row.date}</td><td>{row.description || '—'}</td><td className="amount">{money2(row.amount)}</td><td><span className="tag">{row.category}</span></td><td style={{ color: 'hsl(var(--muted-foreground))', fontSize: 10 }}>{row.reason || 'Category confidence: inferred'}</td></tr>)}</tbody></table></div></div></section>}
