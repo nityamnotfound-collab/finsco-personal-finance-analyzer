@@ -226,6 +226,7 @@ type FinanceContextValue = {
   updateHolding: (id: string, holding: Omit<Holding, 'id'>) => void;
   deleteHolding: (id: string) => void;
   resetDemo: () => void;
+  resetAllData: () => void;
 };
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
@@ -269,6 +270,12 @@ function FinanceProvider({ children }: { children: ReactNode }) {
     updateHolding: (id, holding) => setHoldings((current) => current.map((item) => item.id === id ? { ...holding, id } : item)),
     deleteHolding: (id) => setHoldings((current) => current.filter((item) => item.id !== id)),
     resetDemo: () => { setTransactions(demoTransactions); setHoldings(demoHoldings); },
+    resetAllData: () => {
+      localStorage.removeItem(`finai-transactions-v2${userStorageKey}`);
+      localStorage.removeItem(`finai-holdings-v2${userStorageKey}`);
+      setTransactions([]);
+      setHoldings([]);
+    },
   };
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
@@ -289,6 +296,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { signOut } = useClerk();
   const { user } = useUser();
   const { theme, setTheme } = useTheme();
+  const { resetAllData } = useFinance();
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   const pageTitle = navItems.find((item) => item.href === location)?.label || 'Dashboard';
   const email = user?.primaryEmailAddress?.emailAddress || '';
@@ -335,8 +343,13 @@ function Shell({ children }: { children: ReactNode }) {
                 <option value="system">System</option>
               </select>
             </label>
-            <span className="tag teal"><span style={{ width: 5, height: 5, borderRadius: '50%', background: 'currentColor' }} /> Local data</span>
-            <button className="icon-button" onClick={() => window.location.reload()} aria-label="Refresh analysis" data-testid="button-refresh-data"><RefreshCw size={15} /></button>
+            <button className="btn btn-quiet btn-small" onClick={() => {
+              const confirmed = window.confirm('Reset all financial data? This clears saved transactions and holdings from this browser, including imported CSV entries and demo data. This cannot be undone.');
+              if (confirmed) {
+                resetAllData();
+                window.location.reload();
+              }
+            }} aria-label="Reset all financial data" title="Clear all saved transactions and holdings" data-testid="button-reset-data"><Trash2 size={13} /> Reset</button>
           </div>
         </header>
         {children}
