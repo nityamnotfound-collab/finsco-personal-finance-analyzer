@@ -14,6 +14,7 @@ import {
 import { ClerkProvider, SignIn, SignUp, useClerk as useClerkOriginal, useUser as useUserOriginal } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
+import categoryModelData from '@/data/category-model.json';
 import { Link, Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
 
@@ -159,30 +160,43 @@ const shortDate = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateStr
 const dateInput = (daysAgo = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); return d.toISOString().slice(0, 10); };
 const signed = (transaction: Transaction) => transaction.type === 'Income' ? transaction.amount : -transaction.amount;
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const keywordModel: Record<Category, string[]> = {
-  Food: ['swiggy', 'zomato', 'food', 'canteen', 'grocery', 'groceries', 'dinner', 'lunch', 'restaurant', 'cafe'],
-  Shopping: ['amazon', 'flipkart', 'shopping', 'clothing', 'shoes', 'laptop', 'monitor', 'headphones', 'mall'],
-  Transportation: ['uber', 'ola', 'metro', 'bus', 'cab', 'fuel', 'petrol', 'ride', 'transport'],
-  Bills: ['electricity', 'internet', 'mobile', 'recharge', 'broadband', 'bill', 'utility'],
-  Entertainment: ['netflix', 'spotify', 'movie', 'concert', 'game', 'entertainment', 'ticket'],
-  Healthcare: ['doctor', 'clinic', 'hospital', 'medicine', 'pharmacy', 'health'],
-  Education: ['course', 'class', 'tuition', 'book', 'certification', 'education', 'college'],
-  Investment: ['sip', 'mutual fund', 'stock', 'invest', 'index fund', 'etf'],
-  Rent: ['rent', 'hostel', 'accommodation'],
-  Salary: ['salary', 'stipend', 'freelance', 'income', 'payment received'],
-  Other: [],
-};
-function inferCategory(description: string): { category: Category; confidence: number } {
-  const text = description.toLowerCase();
-  const scores = categories.map((category) => ({
-    category,
-    score: keywordModel[category].filter((keyword) => text.includes(keyword)).length,
-  })).sort((a, b) => b.score - a.score);
-  const winner = scores[0];
-  if (!winner || winner.score === 0) return { category: 'Other', confidence: 42 };
-  return { category: winner.category, confidence: Math.min(97, 73 + winner.score * 9) };
+function normalizeDescription(description: string) {
+  return description.toLocaleLowerCase('en').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
-
+type CategoryModel = { classes: string[]; vocabulary: Record<string, number>; idf: number[]; weights: number[][]; intercepts: number[]; trainingExamples: number };
+type CategoryPrediction = { category: Category; confidence: number; corrected: boolean };
+const categoryModel = categoryModelData as CategoryModel;
+function validCategoryCorrections(value: unknown): Record<string, Category> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key, category]) => Boolean(key) && typeof category === 'string' && categories.includes(category as Category))) as Record<string, Category>;
+}
+function inferCategory(description: string, corrections: Record<string, Category> = {}): CategoryPrediction {
+  const normalized = normalizeDescription(description);
+  const correctedCategory = corrections[normalized];
+  if (correctedCategory) return { category: correctedCategory, confidence: 100, corrected: true };
+  const words = (description.toLocaleLowerCase('en').match(/[\p{L}\p{N}_]+/gu) || []).filter((word) => word.length >= 2);
+  const terms = [...words, ...words.slice(1).map((word, index) => `${words[index]} ${word}`)];
+  const counts = new Map<number, number>();
+  for (const term of terms) {
+    const feature = categoryModel.vocabulary[term];
+    if (feature !== undefined) counts.set(feature, (counts.get(feature) || 0) + 1);
+  }
+  const sparse = [...counts.entries()].map(([feature, count]) => [feature, count * categoryModel.idf[feature]] as const);
+  const norm = Math.sqrt(sparse.reduce((sum, [, value]) => sum + value * value, 0));
+  if (!norm) return { category: 'Other', confidence: 0, corrected: false };
+  const vector = sparse.map(([feature, value]) => [feature, value / norm] as const);
+  const scores = categoryModel.classes.map((_, categoryIndex) => vector.reduce(
+    (score, [feature, value]) => score + categoryModel.weights[categoryIndex][feature] * value,
+    categoryModel.intercepts[categoryIndex],
+  ));
+  const maximum = Math.max(...scores);
+  const exponentials = scores.map((score) => Math.exp(score - maximum));
+  const total = exponentials.reduce((sum, value) => sum + value, 0);
+  const probabilities = exponentials.map((value) => value / total);
+  const bestIndex = probabilities.indexOf(Math.max(...probabilities));
+  const confidence = Math.round(probabilities[bestIndex] * 100);
+  return { category: confidence < 28 ? 'Other' : categoryModel.classes[bestIndex] as Category, confidence, corrected: false };
+}
 type DemoGroup = { category: Category; type: TransactionType; count: number; descriptions: string[]; min: number; max: number };
 const demoGroups: DemoGroup[] = [
   { category: 'Food', type: 'Expense', count: 2, descriptions: ['Swiggy dinner delivery', 'Cafe coffee and pastry', 'Campus canteen lunch', 'Grocery market shop', 'Zomato family meal', 'Bakery breakfast'], min: 120, max: 2400 },
@@ -248,6 +262,8 @@ type FinanceContextValue = {
   deleteHolding: (id: string) => void;
   resetDemo: () => void;
   resetAllData: () => void;
+  categoryCorrections: Record<string, Category>;
+  saveCategoryCorrection: (description: string, category: Category) => void;
 };
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
@@ -261,6 +277,7 @@ function FinanceProvider({ children }: { children: ReactNode }) {
   const { user, isLoaded } = useUser();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
+  const [categoryCorrections, setCategoryCorrections] = useState<Record<string, Category>>({});
   const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
   const userStorageKey = user?.id ? `:${user.id}` : '';
   useEffect(() => {
@@ -268,9 +285,11 @@ function FinanceProvider({ children }: { children: ReactNode }) {
     try {
       setTransactions(JSON.parse(localStorage.getItem(`finai-transactions-v2${userStorageKey}`) || 'null') || []);
       setHoldings(JSON.parse(localStorage.getItem(`finai-holdings-v2${userStorageKey}`) || 'null') || []);
+      setCategoryCorrections(validCategoryCorrections(JSON.parse(localStorage.getItem(`finai-category-corrections-v1${userStorageKey}`) || '{}')));
     } catch {
       setTransactions([]);
       setHoldings([]);
+      setCategoryCorrections({});
     }
     setLoadedForUser(user.id);
   }, [isLoaded, user?.id, userStorageKey]);
@@ -282,8 +301,15 @@ function FinanceProvider({ children }: { children: ReactNode }) {
     if (loadedForUser !== user?.id) return;
     localStorage.setItem(`finai-holdings-v2${userStorageKey}`, JSON.stringify(holdings));
   }, [loadedForUser, holdings, user?.id, userStorageKey]);
+  useEffect(() => {
+    if (loadedForUser !== user?.id) return;
+    localStorage.setItem(`finai-category-corrections-v1${userStorageKey}`, JSON.stringify(categoryCorrections));
+  }, [loadedForUser, categoryCorrections, user?.id, userStorageKey]);
   const value: FinanceContextValue = {
-    transactions, holdings,
+    transactions, holdings, categoryCorrections, saveCategoryCorrection: (description, category) => {
+      const normalized = normalizeDescription(description);
+      if (normalized) setCategoryCorrections((current) => ({ ...current, [normalized]: category }));
+    },
     addTransaction: (transaction) => setTransactions((current) => [{ ...transaction, id: uid() }, ...current]),
     updateTransaction: (id, transaction) => setTransactions((current) => current.map((item) => item.id === id ? { ...transaction, id } : item)),
     deleteTransaction: (id) => setTransactions((current) => current.filter((item) => item.id !== id)),
@@ -294,6 +320,8 @@ function FinanceProvider({ children }: { children: ReactNode }) {
     resetAllData: () => {
       localStorage.removeItem(`finai-transactions-v2${userStorageKey}`);
       localStorage.removeItem(`finai-holdings-v2${userStorageKey}`);
+      localStorage.removeItem(`finai-category-corrections-v1${userStorageKey}`);
+      setCategoryCorrections({});
       setTransactions([]);
       setHoldings([]);
     },
@@ -483,7 +511,7 @@ function parseCsv(text: string): string[][] {
 }
 
 function AddTransactions() {
-  const { transactions, addTransaction, updateTransaction, deleteTransaction } = useFinance();
+  const { transactions, addTransaction, updateTransaction, deleteTransaction, categoryCorrections } = useFinance();
   const [modal, setModal] = useState<Transaction | 'new' | null>(null);
   const [toast, setToast] = useState('');
   const [csvRows, setCsvRows] = useState<CsvRow[]>([]);
@@ -511,7 +539,7 @@ function AddTransactions() {
         const rawType = values[idx('type')] || 'Expense';
         const type: TransactionType = rawType.toLowerCase() === 'income' ? 'Income' : 'Expense';
         const rawCategory = values[idx('category')] as Category;
-        const inferred = inferCategory(description);
+        const inferred = inferCategory(description, categoryCorrections);
         const category = categories.includes(rawCategory) ? rawCategory : inferred.category;
         const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00Z') : null;
         const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === date;
@@ -559,22 +587,41 @@ function ExpenseAnalyzer() {
   </main>;
 }
 
-function AIAnalysis() {
-  const { transactions } = useFinance();
-  const expenses = transactions.filter((t) => t.type === 'Expense');
-  const [sampleDescription, setSampleDescription] = useState('Swiggy dinner');
-  const mean = expenses.length ? expenses.reduce((s, t) => s + t.amount, 0) / expenses.length : 0;
-  const anomalies = expenses.filter((t) => t.amount > mean * 2.5).sort((a, b) => b.amount - a.amount);
-  const confidence = Math.min(97, 72 + Math.round(Math.min(20, transactions.length / 2)));
-  const prediction = inferCategory(sampleDescription);
-  const classification = useMemo(() => categories.map((category) => ({ category, count: transactions.filter((t) => t.category === category).length })).filter((x) => x.count).sort((a, b) => b.count - a.count), [transactions]);
-  return <main className="page"><PageHead eyebrow="Intelligence / local inference" title="Let the pattern surface." description="This is an explainable front-end model: transparent heuristics over your own ledger, designed to show how a finance intelligence layer can feel useful." action={<span className="tag teal"><ShieldCheck size={12} /> Browser-only analysis</span>} />
-    <div className="ai-grid"><section className="card feature-card"><div className="feature-icon"><BrainCircuit size={18} /></div><h2>Smart classification</h2><p>Categories are attached to every row, with a confidence signal derived from description keywords and your existing category mix.</p><div className="confidence"><div className="bar-track"><div className="bar-fill" style={{ width: `${confidence}%` }} /></div><span>{confidence}% confidence</span></div></section><section className="card feature-card"><div className="feature-icon" style={{ color: 'hsl(var(--accent))', background: 'hsl(var(--accent) / .1)' }}><AlertTriangle size={18} /></div><h2>Anomaly detection</h2><p>{anomalies.length ? `${anomalies.length} large outflow${anomalies.length > 1 ? 's' : ''} stand apart from your typical expense of ${money(mean)}.` : 'No unusual outflows detected. Keep logging to make the baseline more intelligent.'}</p><div className="confidence"><div className="bar-track"><div className="bar-fill" style={{ width: anomalies.length ? '88%' : '42%', background: 'hsl(var(--accent))' }} /></div><span>{anomalies.length ? 'Review suggested' : 'Stable baseline'}</span></div></section></div>
-    <div className="dashboard-grid" style={{ marginTop: 15 }}><section className="card wide"><div className="card-header"><div><h2>Detected outliers</h2><p>Transactions more than 2.5× the average expense</p></div><span className="tag coral">{anomalies.length} flagged</span></div><div className="card-body" style={{ paddingTop: 13 }}><TransactionTable transactions={anomalies} compact /></div></section><section className="card"><div className="card-header"><div><h2>Learned mix</h2><p>Category signals in this dataset</p></div><Zap size={17} color="hsl(var(--primary))" /></div><div className="card-body"><div className="list">{classification.slice(0, 7).map((item, index) => <div className="list-row" key={item.category}><div className="row-meta"><span className={`category-dot ${index === 1 ? 'coral' : index === 2 ? 'gold' : ''}`} /><span className="row-name">{item.category}</span></div><span className="tag">{item.count} rows</span></div>)}</div></div></section></div>
-     <section className="card card-pad classification-card" style={{ marginTop: 15 }}><div><div className="eyebrow">Try the classifier</div><h2 style={{ marginTop: 8 }}>What would Fin$co call this?</h2><p className="subhead">The live browser demo uses a transparent keyword model. The academic companion in <span className="mono">ml/finai_ml.py</span> uses TF-IDF + Logistic Regression on the same kind of labeled examples.</p></div><div className="classification-form"><input className="input" value={sampleDescription} onChange={(event) => setSampleDescription(event.target.value)} aria-label="Transaction description to classify" data-testid="input-classification-description" /><div className="classification-result"><span className="tag teal">Predicted category</span><strong>{prediction.category}</strong><span className="mono">{prediction.confidence}% confidence</span></div></div><div className="model-steps"><div><span className="tag teal">01 · TF-IDF</span><p>Convert description words into weighted language features.</p></div><div><span className="tag teal">02 · Logistic Regression</span><p>Estimate the most likely category from labeled examples.</p></div><div><span className="tag coral">03 · Isolation Forest</span><p>Separate unusual amount patterns from the normal baseline.</p></div></div></section>
-  </main>;
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function AIAnalysis() {
+  const { transactions, categoryCorrections, saveCategoryCorrection } = useFinance();
+  const expenses = transactions.filter((transaction) => transaction.type === 'Expense');
+  const [sampleDescription, setSampleDescription] = useState('Swiggy dinner');
+  const [correctionCategory, setCorrectionCategory] = useState<Category>('Food');
+  const anomalies = expenses.flatMap((transaction) => {
+    const peers = expenses.filter((peer) => peer.id !== transaction.id && peer.category === transaction.category).map((peer) => peer.amount);
+    if (peers.length < 4) return [];
+    return transaction.amount > median(peers) * 2.5 ? [transaction] : [];
+  }).sort((a, b) => b.amount - a.amount);
+  const prediction = inferCategory(sampleDescription, categoryCorrections);
+  const correctionKey = normalizeDescription(sampleDescription);
+  const alreadyCorrected = Boolean(correctionKey && categoryCorrections[correctionKey] === correctionCategory);
+  useEffect(() => { setCorrectionCategory(prediction.category); }, [sampleDescription, prediction.category]);
+  const classification = useMemo(() => categories.map((category) => ({ category, count: transactions.filter((transaction) => transaction.category === category).length })).filter((item) => item.count).sort((a, b) => b.count - a.count), [transactions]);
+  return <main className="page"><PageHead eyebrow="Intelligence / local inference" title="Let the pattern surface." description={`A TF-IDF + Logistic Regression model trained on ${categoryModel.trainingExamples} fictional examples suggests transaction categories in your browser. Its estimates are not guarantees; your descriptions stay on this device.`} action={<span className="tag teal"><ShieldCheck size={12} /> Browser-only analysis</span>} />
+    <div className="ai-grid">
+      <section className="card feature-card"><div className="feature-icon"><BrainCircuit size={18} /></div><h2>Trained category model</h2><p>TF-IDF + Logistic Regression trained on 264 synthetic examples across 11 categories. A 66-row synthetic holdout scored 84.8%; real transaction descriptions may differ.</p><div className="confidence"><div className="bar-track"><div className="bar-fill" style={{ width: `${prediction.confidence}%` }} /></div><span>{prediction.corrected ? 'Using your saved correction' : `${prediction.confidence}% model estimate for the example below`}</span></div></section>
+      <section className="card feature-card"><div className="feature-icon" style={{ color: 'hsl(var(--accent))', background: 'hsl(var(--accent) / .1)' }}><AlertTriangle size={18} /></div><h2>Unusual spending</h2><p>{anomalies.length ? `${anomalies.length} expense${anomalies.length > 1 ? 's' : ''} are over 2.5× the median of other expenses in the same category.` : 'No category has enough similar entries with an expense above the review threshold yet.'}</p><div className="confidence"><div className="bar-track"><div className="bar-fill" style={{ width: anomalies.length ? '88%' : '42%', background: 'hsl(var(--accent))' }} /></div><span>{anomalies.length ? 'Review suggested' : 'No flags'}</span></div></section>
+    </div>
+    <div className="dashboard-grid" style={{ marginTop: 15 }}><section className="card wide"><div className="card-header"><div><h2>Detected outliers</h2><p>Over 2.5× the same-category median, with at least 4 comparison entries</p></div><span className="tag coral">{anomalies.length} flagged</span></div><div className="card-body" style={{ paddingTop: 13 }}><TransactionTable transactions={anomalies} compact /></div></section><section className="card"><div className="card-header"><div><h2>Category mix</h2><p>Counts from the current ledger</p></div><Zap size={17} color="hsl(var(--primary))" /></div><div className="card-body"><div className="list">{classification.slice(0, 7).map((item, index) => <div className="list-row" key={item.category}><div className="row-meta"><span className={`category-dot ${index === 1 ? 'coral' : index === 2 ? 'gold' : ''}`} /><span className="row-name">{item.category}</span></div><span className="tag">{item.count} rows</span></div>)}</div></div></section></div>
+    <section className="card card-pad classification-card" style={{ marginTop: 15 }}><div><div className="eyebrow">Try the classifier</div><h2 style={{ marginTop: 8 }}>What category fits this transaction?</h2><p className="subhead">The model scores description words and pairs, then estimates a category. The displayed percentage is a model estimate, not a calibrated promise. If you correct a result, FinSco saves that exact description and category privately in this browser for this signed-in account.</p></div>
+      <div className="classification-form"><input className="input" value={sampleDescription} onChange={(event) => setSampleDescription(event.target.value)} aria-label="Transaction description to classify" data-testid="input-classification-description" /><div className="classification-result"><span className="tag teal">Suggested category</span><strong>{prediction.category}</strong><span className="mono">{prediction.corrected ? 'Your saved correction' : `${prediction.confidence}% model estimate`}</span></div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}><label htmlFor="category-correction">Your correction</label><select id="category-correction" className="select" value={correctionCategory} onChange={(event) => setCorrectionCategory(event.target.value as Category)} data-testid="select-category-correction">{categories.map((category) => <option key={category}>{category}</option>)}</select><button className="btn btn-quiet btn-small" disabled={!sampleDescription.trim() || alreadyCorrected} onClick={() => saveCategoryCorrection(sampleDescription, correctionCategory)} data-testid="button-save-category-correction">{alreadyCorrected ? 'Saved for this description' : 'Save correction'}</button></div>
+      </div>
+      <div className="model-steps"><div><span className="tag teal">01 · TF-IDF</span><p>Turn description words and word pairs into weighted features.</p></div><div><span className="tag teal">02 · Logistic Regression</span><p>Estimate the best matching category from the synthetic training examples.</p></div><div><span className="tag coral">03 · Your correction</span><p>Corrected category suggestions are saved locally and reused for the same normalized description.</p></div></div>
+    </section>
+  </main>;
+}
 type HoldingDraft = Omit<Holding, 'id'>;
 function Portfolio() {
   const { holdings, addHolding, updateHolding, deleteHolding } = useFinance();
