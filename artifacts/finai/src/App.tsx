@@ -23,7 +23,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const clerkPubKey = publishableKeyFromHost(window.location.hostname, import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
-type ThemePreference = 'light' | 'dark' | 'system';
+type ThemePreference = 'light' | 'dark' | 'system' | 'grayscale';
 type ThemeContextValue = { theme: ThemePreference; setTheme: (theme: ThemePreference) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -31,7 +31,7 @@ function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemePreference>(() => {
     try {
       const saved = localStorage.getItem('finsco-theme-preference');
-      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+      return saved === 'light' || saved === 'dark' || saved === 'system' || saved === 'grayscale' ? saved : 'system';
     } catch {
       return 'system';
     }
@@ -42,6 +42,7 @@ function ThemeProvider({ children }: { children: ReactNode }) {
     const systemPreference = window.matchMedia('(prefers-color-scheme: dark)');
     const applyTheme = () => {
       root.classList.toggle('dark', theme === 'dark' || (theme === 'system' && systemPreference.matches));
+      root.classList.toggle('grayscale', theme === 'grayscale');
     };
 
     applyTheme();
@@ -390,6 +391,7 @@ function Shell({ children }: { children: ReactNode }) {
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
                 <option value="system">System</option>
+                <option value="grayscale">Grayscale</option>
               </select>
             </label>
             <button className="btn btn-quiet btn-small" onClick={() => {
