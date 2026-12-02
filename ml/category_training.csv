@@ -1,0 +1,266 @@
+description,category
+Swiggy dinner delivery,Food
+Zomato pizza order,Food
+supermarket groceries,Food
+campus canteen lunch,Food
+cafe coffee and pastry,Food
+restaurant family dinner,Food
+bakery breakfast,Food
+weekly vegetable market,Food
+food delivery biryani,Food
+dosa breakfast at restaurant,Food
+snacks from cafeteria,Food
+grocery store household food,Food
+Amazon headphones,Shopping
+Flipkart shoes,Shopping
+clothing store shirt,Shopping
+laptop purchase,Shopping
+mall shopping,Shopping
+online bookcase,Shopping
+smartphone accessory,Shopping
+backpack purchase,Shopping
+electronics store keyboard,Shopping
+home goods table,Shopping
+sportswear purchase,Shopping
+department store jacket,Shopping
+Uber cab ride,Transportation
+Ola airport ride,Transportation
+metro card top up,Transportation
+city bus pass,Transportation
+petrol station fuel,Transportation
+auto rickshaw fare,Transportation
+train ticket,Transportation
+parking fee,Transportation
+toll road payment,Transportation
+bike taxi ride,Transportation
+airport shuttle,Transportation
+local cab fare,Transportation
+electricity bill, Bills
+broadband internet bill,Bills
+mobile phone recharge,Bills
+water utility payment,Bills
+monthly gas bill,Bills
+home wifi payment,Bills
+phone postpaid bill,Bills
+electricity board payment,Bills
+cable television bill,Bills
+municipal tax payment,Bills
+garbage collection service,Bills
+utility service charge,Bills
+Netflix subscription,Entertainment
+Spotify monthly plan,Entertainment
+movie cinema ticket,Entertainment
+concert tickets,Entertainment
+video game purchase,Entertainment
+bowling night,Entertainment
+theatre show tickets,Entertainment
+arcade games,Entertainment
+streaming service monthly,Entertainment
+music album purchase,Entertainment
+amusement park admission,Entertainment
+comedy show ticket,Entertainment
+pharmacy medicine purchase,Healthcare
+doctor consultation fee,Healthcare
+hospital visit,Healthcare
+dental cleaning,Healthcare
+eye examination,Healthcare
+health clinic visit,Healthcare
+prescription refill,Healthcare
+lab blood test,Healthcare
+physiotherapy session,Healthcare
+vaccination appointment,Healthcare
+medical checkup,Healthcare
+urgent care visit,Healthcare
+online course tuition,Education
+college semester fee,Education
+textbook purchase,Education
+coding bootcamp class,Education
+certification exam fee,Education
+school supplies,Education
+language class,Education
+training workshop,Education
+university application fee,Education
+online learning course,Education
+laboratory class fee,Education
+university tuition payment,Education
+mutual fund SIP,Investment
+stock purchase,Investment
+index fund contribution,Investment
+ETF investment,Investment
+recurring deposit investment,Investment
+government bond purchase,Investment
+retirement fund contribution,Investment
+treasury bond investment,Investment
+company shares purchase,Investment
+brokerage investment transfer,Investment
+fixed deposit investment,Investment
+equity fund contribution,Investment
+monthly apartment rent,Rent
+hostel accommodation,Rent
+room rent payment,Rent
+flat lease payment,Rent
+housing rent,Rent
+apartment lease,Rent
+monthly dorm fee,Rent
+rental home payment,Rent
+rent payment for June,Rent
+landlord monthly rent,Rent
+student housing rent,Rent
+accommodation fee,Rent
+monthly salary credit,Salary
+payroll deposit,Salary
+salary payment,Salary
+employer wage deposit,Salary
+monthly stipend credit,Salary
+part time wages,Salary
+contract salary payment,Salary
+salary direct deposit,Salary
+internship stipend,Salary
+pay from employer,Salary
+consulting income,Salary
+freelance invoice payment,Salary
+cash withdrawal,Other
+bank transfer,Other
+ATM withdrawal,Other
+one time payment,Other
+miscellaneous purchase,Other
+unknown merchant charge,Other
+service fee,Other
+money transfer to friend,Other
+cash deposit,Other
+general card payment,Other
+charitable donation,Other
+unclassified transaction,Other
+restaurant takeout order,Food
+meal at food court,Food
+grocery shopping at supermarket,Food
+fresh fruit from market,Food
+coffee shop latte,Food
+lunch from campus dining hall,Food
+food truck meal,Food
+dinner from restaurant,Food
+snack bar purchase,Food
+weekly groceries,Food
+bakery bread,Food
+pizza delivery,Food
+online shopping order,Shopping
+clothing and apparel,Shopping
+electronics purchase,Shopping
+new computer accessories,Shopping
+shoes from shoe store,Shopping
+furniture shopping,Shopping
+retail store purchase,Shopping
+amazon tablet case,Shopping
+flipkart jacket order,Shopping
+laptop bag purchase,Shopping
+shopping mall purchase,Shopping
+home decor purchase,Shopping
+bus ticket city transit,Transportation
+metro train fare,Transportation
+taxi cab fare,Transportation
+ride share trip,Transportation
+car petrol refill,Transportation
+highway toll charge,Transportation
+vehicle parking meter,Transportation
+local bus ticket,Transportation
+train fare ticket,Transportation
+auto taxi ride,Transportation
+fuel station diesel,Transportation
+airport cab fare,Transportation
+electricity monthly charge,Bills
+home internet service bill,Bills
+water bill payment,Bills
+gas utility invoice,Bills
+monthly phone bill,Bills
+broadband bill charge,Bills
+mobile service payment,Bills
+power utility bill,Bills
+monthly electricity payment,Bills
+home utility invoice,Bills
+internet monthly payment,Bills
+phone data plan bill,Bills
+cinema movie screening,Entertainment
+live music concert,Entertainment
+video game subscription,Entertainment
+movie theater admission,Entertainment
+music streaming subscription,Entertainment
+concert venue ticket,Entertainment
+game purchase online,Entertainment
+sports match ticket,Entertainment
+theatre performance,Entertainment
+streaming movie plan,Entertainment
+arcade game credits,Entertainment
+comedy performance ticket,Entertainment
+dental checkup appointment,Healthcare
+dentist visit,Healthcare
+medical clinic consultation,Healthcare
+healthcare prescription medicine,Healthcare
+doctor office visit,Healthcare
+hospital medical bill,Healthcare
+lab test appointment,Healthcare
+pharmacy prescription,Healthcare
+eye doctor appointment,Healthcare
+physician consultation,Healthcare
+health screening test,Healthcare
+health clinic medicine,Healthcare
+training course class,Education
+student college tuition,Education
+school class fee,Education
+exam preparation course,Education
+university education fee,Education
+academic textbook,Education
+learning course subscription,Education
+classroom training session,Education
+college laboratory class,Education
+school tuition payment,Education
+education certification,Education
+online study lesson,Education
+stock market investment,Investment
+equity share purchase,Investment
+mutual fund contribution,Investment
+monthly SIP investment,Investment
+ETF share investment,Investment
+bond fund investment,Investment
+fixed term deposit,Investment
+retirement investment account,Investment
+brokerage stock order,Investment
+company equity shares,Investment
+index fund SIP,Investment
+investment portfolio deposit,Investment
+apartment rent payment,Rent
+monthly house lease,Rent
+room rental fee,Rent
+housing accommodation payment,Rent
+dormitory rent charge,Rent
+landlord apartment lease,Rent
+hostel room rent,Rent
+residential rent transfer,Rent
+monthly rental payment,Rent
+apartment housing cost,Rent
+house rent invoice,Rent
+student dorm accommodation,Rent
+paycheck deposit,Salary
+monthly wage payment,Salary
+employer payroll salary,Salary
+employee pay deposit,Salary
+stipend payment from internship,Salary
+freelance salary invoice,Salary
+weekly wages from work,Salary
+salary from employer,Salary
+monthly employee income,Salary
+payroll wage credit,Salary
+intern salary stipend,Salary
+contractor freelance earnings,Salary
+cash money withdrawal,Other
+money transfer transaction,Other
+bank account transfer,Other
+cash deposit payment,Other
+donation payment charity,Other
+misc service transaction,Other
+unknown card transaction,Other
+general account fee,Other
+atm cash withdrawal,Other
+payment transfer to friend,Other
+miscellaneous service charge,Other
+other one off transaction,Other
+
