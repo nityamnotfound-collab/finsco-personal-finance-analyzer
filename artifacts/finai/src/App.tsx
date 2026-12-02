@@ -76,6 +76,8 @@ function useUser() {
       user: {
         id: 'local-demo-user',
         firstName: 'Fin$co',
+        fullName: 'Fin$co',
+        username: 'demo',
         primaryEmailAddress: { emailAddress: 'demo@finsco.local' },
       },
       isLoaded: true,
@@ -290,7 +292,7 @@ function Shell({ children }: { children: ReactNode }) {
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   const pageTitle = navItems.find((item) => item.href === location)?.label || 'Dashboard';
   const email = user?.primaryEmailAddress?.emailAddress || '';
-  const displayName = user?.firstName || email.split('@')[0] || 'Fin$co user';
+  const displayName = user?.fullName || user?.username || 'Fin$co user';
   const initials = displayName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
   return (
     <div className="app-shell">
@@ -353,6 +355,8 @@ function MetricCard({ label, value, foot, tone = '' }: { label: string; value: s
 
 function Dashboard() {
   const { transactions, holdings, resetDemo } = useFinance();
+  const { user } = useUser();
+  const displayName = user?.fullName || user?.username || 'there';
   const [toast, setToast] = useState('');
   const totalIncome = transactions.filter((t) => t.type === 'Income').reduce((sum, t) => sum + t.amount, 0);
   const totalExpense = transactions.filter((t) => t.type === 'Expense').reduce((sum, t) => sum + t.amount, 0);
@@ -382,7 +386,7 @@ function Dashboard() {
     {toast && <div className="toast"><Check size={15} />{toast}</div>}
   </main>;
   return <main className="page">
-    <PageHead eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long' })} · personal finance lab`} title="Good morning, Arjun." description="Your money has a signal. Fin$co turns the daily noise into a clear view of what is moving, what is unusual, and what is worth your attention." action={<Link href="/transactions" className="btn btn-primary" data-testid="link-add-transaction"><Plus size={15} /> Add transaction</Link>} />
+    <PageHead eyebrow={`${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long' })} · personal finance lab`} title={`Good morning, ${displayName}.`} description="Your money has a signal. Fin$co turns the daily noise into a clear view of what is moving, what is unusual, and what is worth your attention." action={<Link href="/transactions" className="btn btn-primary" data-testid="link-add-transaction"><Plus size={15} /> Add transaction</Link>} />
     <div className="stats-grid">
       <MetricCard label="Available balance" value={money(balance)} foot="Net across all tracked activity" tone="positive" />
       <MetricCard label="Income tracked" value={money(totalIncome)} foot={`${transactions.filter((t) => t.type === 'Income').length} deposits in the workspace`} />
