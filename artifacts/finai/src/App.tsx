@@ -402,6 +402,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
         {children}
+        <SiteFooter className="workspace-site-footer" />
       </div>
     </div>
   );
@@ -777,6 +778,57 @@ function Reports() {
 }
 function PrinterIcon() { return <FileBarChart2 size={17} />; }
 
+const POLICY_LAST_UPDATED = 'December 2, 2026';
+const CONTACT_ISSUES_URL = 'https://github.com/nityamnotfound-collab/finsco-personal-finance-analyzer/issues';
+
+function SiteFooter({ className = '' }: { className?: string }) {
+  return <footer className={"site-footer " + className}>
+    <span>Fin$co · Personal finance, made clearer.</span>
+    <nav aria-label="Legal and support links">
+      <Link href="/privacy">Privacy</Link>
+      <Link href="/terms">Terms</Link>
+      <Link href="/contact">Contact</Link>
+    </nav>
+    <small>Student project · Updated {POLICY_LAST_UPDATED}</small>
+  </footer>;
+}
+
+type InfoPageKind = 'privacy' | 'terms' | 'contact';
+function InfoPage({ kind }: { kind: InfoPageKind }) {
+  const isPrivacy = kind === 'privacy';
+  const isTerms = kind === 'terms';
+  const title = isPrivacy ? 'Privacy, in plain language.' : isTerms ? 'Terms of use.' : 'Talk to the Fin$co project.';
+  const intro = isPrivacy
+    ? 'This page explains what Fin$co currently keeps in your browser and which services help run the site.'
+    : isTerms
+      ? 'A few clear ground rules for using Fin$co as a personal finance learning and analysis tool.'
+      : 'Found a bug or have a question? Use the project issue page. Please keep private financial details out of public messages.';
+  return <main className="page info-page">
+    <div className="info-page-top"><Link href="/" className="info-back-link">← Back to Fin$co</Link><span>Last updated {POLICY_LAST_UPDATED}</span></div>
+    <div className="eyebrow">{isPrivacy ? 'Your data' : isTerms ? 'Using Fin$co' : 'Support'}</div>
+    <h1>{title}</h1>
+    <p className="subhead info-intro">{intro}</p>
+    {isPrivacy ? <div className="info-content">
+      <section><h2>Where your finance data lives</h2><p>Transactions you add or import, portfolio holdings and saved category corrections are stored in this browser’s local storage. Fin$co uses your signed-in account ID to keep each workspace’s saved entries separate on this device. These entries are not synced to another device, and Fin$co’s current app does not send your ledger or holdings to a Fin$co database.</p><p>Local storage is part of your browser profile; it is not encrypted by Fin$co. Anyone with access to your unlocked browser profile may be able to view it. Use a device you trust and sign out when you are finished.</p></section>
+      <section><h2>Sign-in and site hosting</h2><p>Clerk provides sign-in and account management. Vercel hosts the website. These providers may process account, device, connection or request information to provide and protect their services, under their own policies. Fin$co does not ask for bank passwords or connect to a bank account.</p><div className="info-link-row"><a href="https://clerk.com/legal/privacy" target="_blank" rel="noreferrer">Clerk privacy policy ↗</a><a href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noreferrer">Vercel privacy notice ↗</a></div></section>
+      <section><h2>Analysis and third parties</h2><p>Fin$co’s totals, charts, category suggestions and review flags are calculated in the browser from the entries you provide. The current app does not send those entries to an AI service, advertising network or analytics service. Analysis can be incomplete or wrong; check important calculations yourself.</p></section>
+      <section><h2>Keeping or clearing your data</h2><p>Your data stays in this browser until you remove it. The <strong>Reset</strong> button clears Fin$co’s saved transactions, holdings and category corrections for this signed-in workspace in this browser. It does not delete your Clerk sign-in account or remove information held by service providers. Clearing browser site data also removes the local ledger and may sign you out. Export a CSV first if you want to keep a copy.</p></section>
+      <section><h2>Questions or privacy requests</h2><p>Fin$co is a student project and does not currently provide an in-app account deletion or privacy request form. For help, contact the project through the issue page. GitHub issues may be public, so do not include transaction records, passwords, authentication codes or other private information.</p><p>These notes describe the current app as it exists today. If data storage changes, this page should be updated before those changes are presented as live.</p></section>
+    </div> : isTerms ? <div className="info-content">
+      <section><h2>What Fin$co is for</h2><p>Fin$co helps you organize transactions and explore personal finance patterns for learning and planning. It is not a bank, broker, accountant, tax service or financial adviser. The app does not connect to a bank and does not provide personalized investment, tax or legal advice.</p></section>
+      <section><h2>Use your own judgment</h2><p>Charts, category suggestions, unusual-spending flags and summaries are estimates based on the information entered. They can be incomplete or inaccurate. Portfolio prices are entered manually and may be out of date. Verify important figures and make financial decisions with a qualified adult or professional who understands your situation.</p></section>
+      <section><h2>Your data and device</h2><p>Ledger entries and holdings are stored in your browser, as described in the <Link href="/privacy">Privacy page</Link>. You are responsible for keeping your device and account access private and for exporting records you want to retain. Reset permanently clears Fin$co’s local financial data for this workspace in this browser.</p></section>
+      <section><h2>Respectful, safe use</h2><p>Use Fin$co lawfully and do not try to disrupt the site, access another person’s workspace or upload information you do not have permission to use. If you are under 18, ask a parent or guardian before entering real financial information.</p></section>
+      <section><h2>Availability and changes</h2><p>Fin$co is a student project provided for learning and demonstration. Features may change, be unavailable or contain errors. Keep your own copy of any information you need. We may update these terms when the app changes; the date at the top shows the latest edit.</p><p>By using Fin$co, you agree to use it as an informational tool and to check its outputs before relying on them. If you do not agree, stop using the app and clear its local data from the Reset control.</p></section>
+    </div> : <div className="info-content contact-content">
+      <section><h2>Project support</h2><p>The most reliable way to reach the project is through GitHub Issues. Describe what you were trying to do, what happened and the browser you use. A screenshot can help if you remove names, account details, balances and transaction information first.</p><a className="btn btn-primary" href={CONTACT_ISSUES_URL} target="_blank" rel="noreferrer">Open the Fin$co issue page ↗</a></section>
+      <section><h2>Please keep private data private</h2><p>The issue page can be visible to the public. Never post a CSV, bank statement, password, sign-in code, API key or unedited screenshot. For a privacy request, describe the request without including financial details.</p></section>
+      <section><h2>What to include in a bug report</h2><ul><li>The page where the issue happened.</li><li>The steps that led to it.</li><li>What you expected and what you saw.</li><li>Your browser and device type, if you know them.</li></ul></section>
+    </div>}
+    <SiteFooter className="info-page-footer" />
+  </main>;
+}
+
 function NotFound() { return <main className="page"><section className="card empty"><div className="empty-icon"><Gauge size={19} /></div><h2>That view is not on the map.</h2><p>Use the Fin$co navigation to return to your command center.</p><Link className="btn btn-primary" href="/workspace" data-testid="link-return-dashboard"><LayoutDashboard size={14} /> Return to dashboard</Link></section></main>; }
 
 function PublicLanding() {
@@ -804,6 +856,7 @@ function PublicLanding() {
         <div className="auth-panel-footer"><span>Six month view</span><span>Updated locally</span></div>
       </div>
     </section>
+    <SiteFooter className="public-site-footer" />
   </main>;
 }
 
@@ -815,6 +868,7 @@ function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
       <div className="auth-card-intro"><div className="eyebrow">{isSignIn ? 'Welcome back' : 'Begin with Fin$co'}</div><h1>{isSignIn ? 'Sign in to your workspace.' : 'Create your workspace.'}</h1><p>{isSignIn ? 'Continue where you left off with your financial analysis.' : 'A private, local-first space for making your money easier to read.'}</p></div>
       {isSignIn ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} fallbackRedirectUrl={`${basePath}/workspace`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} fallbackRedirectUrl={`${basePath}/workspace`} />}
     </div>
+    <SiteFooter className="auth-site-footer" />
   </main>;
 }
 
@@ -831,7 +885,7 @@ function HomeRedirect() {
   return isSignedIn ? <Redirect to="/workspace" /> : <PublicLanding />;
 }
 function AppRoutes() {
-  return <Switch><Route path="/" component={HomeRedirect} /><Route path="/sign-in/*?" component={() => <AuthPage mode="sign-in" />} /><Route path="/sign-up/*?" component={() => <AuthPage mode="sign-up" />} /><Route component={WorkspaceRouter} /></Switch>;
+  return <Switch><Route path="/" component={HomeRedirect} /><Route path="/privacy" component={() => <InfoPage kind="privacy" />} /><Route path="/terms" component={() => <InfoPage kind="terms" />} /><Route path="/contact" component={() => <InfoPage kind="contact" />} /><Route path="/sign-in/*?" component={() => <AuthPage mode="sign-in" />} /><Route path="/sign-up/*?" component={() => <AuthPage mode="sign-up" />} /><Route component={WorkspaceRouter} /></Switch>;
 }
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
